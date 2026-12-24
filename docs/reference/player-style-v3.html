@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1080, initial-scale=1.0" />
+  <title>AI-MV 亮色极简彩胶风格定稿原型（v3）</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html, body {
+      width: 1080px;
+      min-height: 1920px;
+      height: 100%;
+      overflow: hidden;
+      background: #dcf0ee;
+      font-family: "PingFang SC", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Hiragino Sans GB", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    .stage {
+      position: relative;
+      width: 1080px;
+      height: 2040px;
+      overflow: hidden;
+      background: #ebe7e8;
+    }
+
+    /* 1. 浅色莫兰迪多点弥散渐变背景 */
+    .bg-mesh {
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 88% 58% at 86% 18%, rgba(243, 192, 202, 0.88) 0%, rgba(242, 206, 213, 0.44) 44%, transparent 74%),
+        radial-gradient(ellipse 74% 52% at 62% 50%, rgba(244, 212, 218, 0.62) 0%, rgba(240, 224, 227, 0.24) 52%, transparent 78%),
+        radial-gradient(ellipse 96% 64% at 8% 82%, rgba(178, 238, 232, 0.92) 0%, rgba(202, 240, 236, 0.56) 44%, transparent 76%),
+        radial-gradient(ellipse 72% 48% at 14% 48%, rgba(208, 236, 234, 0.65) 0%, transparent 72%),
+        radial-gradient(ellipse 78% 48% at 18% 12%, rgba(235, 234, 236, 0.92) 0%, transparent 70%),
+        radial-gradient(ellipse 75% 44% at 92% 94%, rgba(238, 214, 220, 0.68) 0%, transparent 74%),
+        linear-gradient(155deg, #e7e7ea 0%, #efe4e6 46%, #dcf0ee 100%);
+    }
+
+    .bg-grain {
+      position: absolute;
+      inset: 0;
+      opacity: 0.024;
+      mix-blend-mode: multiply;
+      pointer-events: none;
+    }
+
+    /* 2. 右上角超大半切彩色半透明黑胶唱片 */
+    .vinyl-anchor {
+      position: absolute;
+      left: 500px;
+      top: -230px;
+      width: 990px;
+      height: 990px;
+      z-index: 5;
+      filter: drop-shadow(-18px 26px 46px rgba(196, 56, 80, 0.20));
+    }
+
+    .vinyl-disc {
+      position: relative;
+      width: 990px;
+      height: 990px;
+      border-radius: 50%;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 50% 50%,
+          rgba(218, 48, 74, 0.92) 0%,
+          rgba(232, 68, 92, 0.78) 64%,
+          rgba(241, 108, 128, 0.68) 84%,
+          rgba(229, 72, 96, 0.80) 96%,
+          rgba(196, 40, 64, 0.86) 100%
+        );
+      box-shadow:
+        inset 0 0 0 2px rgba(255, 255, 255, 0.34),
+        inset 0 0 40px rgba(255, 198, 206, 0.28);
+    }
+
+    #vinylCanvas {
+      position: absolute;
+      inset: 0;
+      width: 990px;
+      height: 990px;
+      display: block;
+    }
+
+    .vinyl-inner-ring {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: 716px;
+      height: 716px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #c93850 0%, #b3253d 55%, #9e1e34 100%);
+      box-shadow:
+        0 0 0 1.5px rgba(255, 255, 255, 0.16),
+        inset 0 8px 24px rgba(0, 0, 0, 0.22);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .vinyl-cover {
+      position: relative;
+      width: 636px;
+      height: 636px;
+      border-radius: 50%;
+      overflow: hidden;
+      background: #14080c;
+      box-shadow:
+        0 12px 32px rgba(45, 5, 12, 0.38),
+        inset 0 0 0 1.5px rgba(255, 255, 255, 0.14);
+    }
+
+    .vinyl-cover svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .vinyl-cover::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: linear-gradient(128deg, rgba(255, 255, 255, 0.16) 0%, transparent 38%, transparent 72%, rgba(0, 0, 0, 0.22) 100%);
+      pointer-events: none;
+    }
+
+    /* 3. 前景内容层（左右留白 108px -> 内容宽度 864px） */
+    .content {
+      position: relative;
+      z-index: 10;
+      width: 864px;
+      height: 1920px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* 左上歌曲元信息 + 精致音频音量柱 */
+    .meta-block {
+      margin-top: 268px;
+      max-width: 410px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .title-line {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .track-title {
+      font-size: 56px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      color: #1d1d1f;
+      line-height: 1.18;
+    }
+
+    .tag-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 30px;
+      padding: 0 10px;
+      border-radius: 7px;
+      border: 1.8px solid #e5465d;
+      color: #e5465d;
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      line-height: 1;
+      transform: translateY(2px);
+    }
+
+    .track-artist {
+      font-size: 31px;
+      font-weight: 400;
+      letter-spacing: 0.02em;
+      color: #6b6b70;
+      line-height: 1.3;
+    }
+
+    /* 6 根柔和圆角主色细柱 */
+    .eq-wrap {
+      margin-top: 22px;
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      height: 44px;
+    }
+
+    .eq-bar {
+      width: 6.5px;
+      border-radius: 99px;
+      background: linear-gradient(180deg, #e5465d 0%, rgba(235, 112, 130, 0.62) 100%);
+      box-shadow: 0 4px 12px rgba(229, 70, 93, 0.22);
+    }
+
+    .eq-bar.b1 { height: 18px; opacity: 0.78; }
+    .eq-bar.b2 { height: 34px; opacity: 0.96; }
+    .eq-bar.b3 { height: 24px; opacity: 0.86; }
+    .eq-bar.b4 { height: 42px; opacity: 1; }
+    .eq-bar.b5 { height: 28px; opacity: 0.9; }
+    .eq-bar.b6 { height: 14px; opacity: 0.72; }
+
+    /* 4. 中段大留白左对齐歌词区 */
+    .lyrics-stage {
+      margin-top: 344px;
+      height: 556px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 44px;
+    }
+
+    .lyric-line {
+      line-height: 1.36;
+      letter-spacing: 0.015em;
+    }
+
+    .lyric-past {
+      font-size: 40px;
+      font-weight: 500;
+      color: rgba(29, 29, 31, 0.34);
+    }
+
+    .lyric-active {
+      font-size: 52px;
+      font-weight: 600;
+      color: #d9354e;
+      line-height: 1.32;
+      margin: 4px 0;
+      text-shadow:
+        0 4px 20px rgba(229, 70, 93, 0.24),
+        0 1px 2px rgba(255, 255, 255, 0.45);
+    }
+
+    .lyric-next-1 {
+      font-size: 42px;
+      font-weight: 500;
+      color: rgba(29, 29, 31, 0.46);
+    }
+
+    .lyric-next-2 {
+      font-size: 40px;
+      font-weight: 400;
+      color: rgba(29, 29, 31, 0.24);
+    }
+
+    .lyric-next-3 {
+      font-size: 38px;
+      font-weight: 400;
+      color: rgba(29, 29, 31, 0.12);
+    }
+
+    /* 5. 底部最纯净「细进度条 + 时间戳」（高于底部 380px 安全线） */
+    .progress-bar-row {
+      margin-top: 118px;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+
+    .time-text {
+      font-size: 24px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.03em;
+      color: #5e5e63;
+      flex-shrink: 0;
+    }
+
+    .track-rail {
+      position: relative;
+      flex: 1;
+      height: 5px;
+      border-radius: 99px;
+      background: rgba(29, 29, 31, 0.13);
+    }
+
+    .track-fill {
+      position: relative;
+      width: 36%;
+      height: 100%;
+      border-radius: 99px;
+      background: #e5465d;
+    }
+
+    .track-dot {
+      position: absolute;
+      right: -5px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: #e5465d;
+      box-shadow: 0 0 0 3px rgba(229, 70, 93, 0.18);
+    }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <div class="bg-mesh"></div>
+    <svg class="bg-grain" viewBox="0 0 1080 1920" preserveAspectRatio="none">
+      <filter id="paperNoise">
+        <feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="3" stitchTiles="stitch" />
+      </filter>
+      <rect width="1080" height="1920" filter="url(#paperNoise)" />
+    </svg>
+
+    <div class="vinyl-anchor">
+      <div class="vinyl-disc">
+        <canvas id="vinylCanvas" width="990" height="990"></canvas>
+        <div class="vinyl-inner-ring">
+          <div class="vinyl-cover">
+            <svg viewBox="0 0 640 640" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <radialGradient id="coverCrimson" cx="62%" cy="44%" r="64%">
+                  <stop offset="0%" stop-color="#D9233C" />
+                  <stop offset="48%" stop-color="#8A1023" />
+                  <stop offset="100%" stop-color="#12070A" />
+                </radialGradient>
+                <linearGradient id="coverSlash" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#FF546B" stop-opacity="0.92" />
+                  <stop offset="55%" stop-color="#C81833" stop-opacity="0.72" />
+                  <stop offset="100%" stop-color="#1A060B" stop-opacity="0.2" />
+                </linearGradient>
+                <radialGradient id="warmOrb" cx="34%" cy="62%" r="42%">
+                  <stop offset="0%" stop-color="#FF9E8D" stop-opacity="0.85" />
+                  <stop offset="45%" stop-color="#E53953" stop-opacity="0.45" />
+                  <stop offset="100%" stop-color="#12070A" stop-opacity="0" />
+                </radialGradient>
+                <filter id="artBlur" x="-30%" y="-30%" width="160%" height="160%">
+                  <feGaussianBlur stdDeviation="22" />
+                </filter>
+              </defs>
+              <rect width="640" height="640" fill="url(#coverCrimson)" />
+              <rect width="640" height="640" fill="url(#warmOrb)" />
+              <circle cx="240" cy="400" r="176" fill="#0B0508" opacity="0.78" />
+              <circle cx="240" cy="400" r="176" fill="none" stroke="rgba(255, 130, 146, 0.35)" stroke-width="2" />
+              <path d="M-20 450 Q180 280 390 360 T660 220 L660 660 L-20 660 Z" fill="#0A0407" opacity="0.62" />
+              <path d="M40 520 C190 320, 310 470, 520 210" fill="none" stroke="url(#coverSlash)" stroke-width="46" stroke-linecap="round" opacity="0.88" filter="url(#artBlur)" />
+              <path d="M68 518 C210 342, 322 462, 512 224" fill="none" stroke="#FF7588" stroke-width="3" opacity="0.72" />
+              <circle cx="206" cy="396" r="56" fill="#FFDDD6" opacity="0.92" />
+              <circle cx="222" cy="384" r="50" fill="#1C080D" opacity="0.88" />
+              <text x="116" y="514" fill="rgba(255,255,255,0.88)" font-size="22" font-weight="700" letter-spacing="8" font-family="-apple-system, sans-serif">MIDNIGHT</text>
+              <text x="118" y="544" fill="rgba(255,156,168,0.82)" font-size="14" font-weight="600" letter-spacing="6" font-family="-apple-system, sans-serif">VOL. 01 · SINGLE</text>
+            </svg>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="content">
+      <div class="meta-block">
+        <div class="title-line">
+          <div class="track-title">午夜微光</div>
+          <span class="tag-badge">SINGLE</span>
+        </div>
+        <div class="track-artist">Summer</div>
+        <div class="eq-wrap" aria-label="音频律动柱">
+          <div class="eq-bar b1"></div>
+          <div class="eq-bar b2"></div>
+          <div class="eq-bar b3"></div>
+          <div class="eq-bar b4"></div>
+          <div class="eq-bar b5"></div>
+          <div class="eq-bar b6"></div>
+        </div>
+      </div>
+
+      <div class="lyrics-stage">
+        <div class="lyric-line lyric-past">把未说完的心事折进月光</div>
+        <div class="lyric-line lyric-active">我们在这一刻听见时间轻轻回响</div>
+        <div class="lyric-line lyric-next-1">每一段旋律都亮起温柔的光</div>
+        <div class="lyric-line lyric-next-2">沿着深夜的海岸慢慢走向天亮</div>
+        <div class="lyric-line lyric-next-3">让所有漂泊的思绪靠岸安放</div>
+      </div>
+
+      <div class="progress-bar-row">
+        <span class="time-text">01:11</span>
+        <div class="track-rail">
+          <div class="track-fill">
+            <div class="track-dot"></div>
+          </div>
+        </div>
+        <span class="time-text">04:05</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function drawVinylTexture() {
+      const canvas = document.getElementById('vinylCanvas');
+      const ctx = canvas.getContext('2d');
+      const size = 990;
+      const cx = size / 2;
+      const cy = size / 2;
+      const outerR = size / 2 - 2;
+      const innerR = 358;
+
+      for (let r = innerR + 3; r < outerR - 3; r += 1.6) {
+        const t = (r - innerR) / (outerR - innerR);
+        const wave = Math.sin(r * 0.19) * 0.5 + 0.5;
+        const fine = Math.sin(r * 0.73) * 0.5 + 0.5;
+        const trackGap = (Math.abs(r - 406) < 1.8 || Math.abs(r - 454) < 1.8);
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        if (trackGap) {
+          ctx.strokeStyle = 'rgba(255, 224, 232, 0.16)';
+          ctx.lineWidth = 2.0;
+        } else if (fine > 0.52) {
+          ctx.strokeStyle = `rgba(255, 214, 222, ${(0.045 + 0.055 * wave * Math.sin(t * Math.PI)).toFixed(3)})`;
+          ctx.lineWidth = 0.9;
+        } else {
+          ctx.strokeStyle = `rgba(148, 22, 46, ${(0.045 + 0.055 * wave).toFixed(3)})`;
+          ctx.lineWidth = 0.9;
+        }
+        ctx.stroke();
+      }
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
+      ctx.arc(cx, cy, innerR, 0, Math.PI * 2, true);
+      ctx.clip();
+
+      const conic = ctx.createConicGradient(-Math.PI * 0.15, cx, cy);
+      conic.addColorStop(0.00, 'rgba(255, 255, 255, 0.00)');
+      conic.addColorStop(0.16, 'rgba(255, 232, 236, 0.06)');
+      conic.addColorStop(0.28, 'rgba(255, 240, 244, 0.24)');
+      conic.addColorStop(0.36, 'rgba(255, 215, 224, 0.06)');
+      conic.addColorStop(0.50, 'rgba(130, 14, 34, 0.10)');
+      conic.addColorStop(0.64, 'rgba(255, 236, 240, 0.26)');
+      conic.addColorStop(0.74, 'rgba(255, 220, 228, 0.08)');
+      conic.addColorStop(0.88, 'rgba(138, 18, 40, 0.08)');
+      conic.addColorStop(1.00, 'rgba(255, 255, 255, 0.00)');
+
+      ctx.fillStyle = conic;
+      ctx.fillRect(0, 0, size, size);
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, outerR - 3, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255, 235, 240, 0.34)';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.restore();
+    })();
+  </script>
+</body>
+</html>

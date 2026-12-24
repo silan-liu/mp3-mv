@@ -1,9 +1,10 @@
 # 竖屏单曲 MV 播放器风格设计方案
 
-> **状态**：视觉基线已定稿（待确认进入 MVP 工程实现）  
+> **状态**：视觉基线已定稿（已落地至 `src/` 组件与架构文档）  
 > **版本**：v1.0  
 > **日期**：2026-12-24  
-> **适用形态**：9:16 竖屏单曲 MV（1080×1920，Remotion 逐帧渲染导出 MP4）
+> **适用形态**：9:16 竖屏单曲 MV（1080×1920，Remotion 逐帧渲染导出 MP4）  
+> **视觉定稿原型**：[player-style-v3.html](../reference/player-style-v3.html) | [player-style-v3.png](../reference/player-style-v3.png)
 
 ---
 
