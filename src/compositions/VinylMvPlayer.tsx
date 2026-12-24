@@ -53,7 +53,7 @@ function useLibrosaFeatures(url: string): AudioFeaturesPayload | null {
         }
       })
       .catch(() => {
-        // 读取失败时回退静默，避免卡死渲染
+        // 读取失败时静默降级，避免阻塞渲染
       })
       .finally(() => {
         if (handle !== null) continueRender(handle);
@@ -67,29 +67,102 @@ function useLibrosaFeatures(url: string): AudioFeaturesPayload | null {
   return data;
 }
 
+/**
+ * 二分查找当前时间之前最近一个节拍点，返回快速指数衰减的卡点脉冲 [0, 1]。
+ */
+function computeBeatPulse(beats: number[] | undefined, currentTime: number): number {
+  if (!beats || beats.length === 0) return 0;
+  let lo = 0;
+  let hi = beats.length - 1;
+  let lastBeat = -1;
+
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (beats[mid] <= currentTime) {
+      lastBeat = beats[mid];
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+
+  if (lastBeat < 0) return 0;
+  const dt = currentTime - lastBeat;
+  if (dt > 0.45) return 0;
+  return Math.exp(-dt * 10.5);
+}
+
+/**
+ * 将任意长度的纯频段数组（如 librosa 标准的 8 频段）平滑线性重采样为目标柱数，实现数据与展示解耦。
+ */
+function resampleBands(bands: number[], targetCount: number): number[] {
+  if (bands.length === 0) {
+    return new Array<number>(targetCount).fill(0.03);
+  }
+  if (bands.length === targetCount) {
+    return bands;
+  }
+  const out: number[] = [];
+  const maxIdx = bands.length - 1;
+  for (let i = 0; i < targetCount; i++) {
+    const pos = targetCount === 1 ? 0 : (i / (targetCount - 1)) * maxIdx;
+    const lo = Math.floor(pos);
+    const hi = Math.min(maxIdx, Math.ceil(pos));
+    const t = pos - lo;
+    out.push(bands[lo] * (1 - t) + bands[hi] * t);
+  }
+  return out;
+}
+
+const DISPLAY_BAR_COUNT = 6;
+
 function sampleFromLibrosa(
   features: AudioFeaturesPayload,
   currentTime: number,
   frame: number,
   fps: number,
   totalFrames: number,
-): { bars: number[]; bassEnergy: number } {
+): { bars: number[]; rmsEnergy: number; beatPulse: number } {
   const fadeOutFrames = Math.round(fps * 2.5);
   const tailFactor =
     frame > totalFrames - fadeOutFrames
       ? Math.max(0, (totalFrames - frame) / fadeOutFrames)
       : 1;
 
+  // 新版标准三件套结构：{ frames: [{ time, bands, rms }], beats, bpm }
+  if (features.frames && features.frames.length > 0) {
+    const idx = Math.max(
+      0,
+      Math.min(features.frames.length - 1, Math.round(currentTime * features.fps)),
+    );
+    const entry = features.frames[idx];
+    const rawBands = entry?.bands ?? [0, 0, 0, 0, 0, 0, 0, 0];
+    const displayBands = resampleBands(rawBands, DISPLAY_BAR_COUNT);
+    const rawRms = entry?.rms ?? 0;
+    // 静音段门控 beat 脉冲，防止纯静音处误闪
+    const rawBeat = computeBeatPulse(features.beats, currentTime) * Math.min(1, rawRms * 2.2);
+
+    return {
+      bars: displayBands.map((v) => Math.max(0.03, Math.min(1, v)) * tailFactor),
+      rmsEnergy: Math.max(0, Math.min(1, rawRms)) * tailFactor,
+      beatPulse: Math.max(0, Math.min(1, rawBeat)) * tailFactor,
+    };
+  }
+
+  // 兼容旧版列式字段 { bars, bass }
+  const oldBars = features.bars ?? [];
+  const oldBass = features.bass ?? [];
   const idx = Math.max(
     0,
-    Math.min(features.bars.length - 1, Math.round(currentTime * features.fps)),
+    Math.min(oldBars.length - 1, Math.round(currentTime * features.fps)),
   );
-  const rawBars = features.bars[idx] ?? [0.05, 0.05, 0.05, 0.05, 0.05, 0.05];
-  const rawBass = features.bass[idx] ?? 0;
+  const rawBars = oldBars[idx] ?? [0.05, 0.05, 0.05, 0.05, 0.05, 0.05];
+  const rawRms = oldBass[idx] ?? 0;
 
   return {
     bars: rawBars.map((v) => Math.max(0.03, Math.min(1, v)) * tailFactor),
-    bassEnergy: Math.max(0, Math.min(1, rawBass)) * tailFactor,
+    rmsEnergy: Math.max(0, Math.min(1, rawRms)) * tailFactor,
+    beatPulse: 0,
   };
 }
 
@@ -97,8 +170,9 @@ const VinylMvPlayerView: React.FC<{
   song: SongManifestItem;
   audioSrc: string | null;
   bars: number[];
-  bassEnergy: number;
-}> = ({ song, audioSrc, bars, bassEnergy }) => {
+  rmsEnergy: number;
+  beatPulse: number;
+}> = ({ song, audioSrc, bars, rmsEnergy, beatPulse }) => {
   const frame = useCurrentFrame();
   const { fps, durationInFrames } = useVideoConfig();
 
@@ -150,20 +224,21 @@ const VinylMvPlayerView: React.FC<{
       {audioSrc ? <Audio src={audioSrc} /> : null}
 
       <AbsoluteFill style={{ opacity: outroOpacity }}>
-        {/* 真实封面氛围柔化背景 + 明暗自适应遮罩 */}
+        {/* 真实封面氛围柔化背景 + RMS 整体响度呼吸光晕 */}
         <MeshBackground
           theme={theme}
           coverFile={song.coverFile}
           timeInSeconds={currentTime}
-          bassEnergy={bassEnergy}
+          rmsEnergy={rmsEnergy}
         />
 
-        {/* 右上巨幅半切彩胶唱片 */}
+        {/* 右上巨幅半切彩胶唱片 + Beat 节拍微脉冲 */}
         <VinylDisc
           theme={theme}
           coverFile={song.coverFile}
           timeInSeconds={currentTime}
           enterProgress={discEnter}
+          beatPulse={beatPulse}
         />
 
         {/* 前景主内容（统一左侧基准线 x = 108px，内容宽 864px） */}
@@ -178,7 +253,7 @@ const VinylMvPlayerView: React.FC<{
             flexDirection: 'column',
           }}
         >
-          {/* 左上歌名、徽章、歌手与 6 根 librosa 真实音浪柱 */}
+          {/* 左上歌名、徽章、歌手与 8 根纯频段精致音浪柱 */}
           <div
             style={{
               marginTop: 264,
@@ -320,16 +395,33 @@ const LibrosaDrivenPlayer: React.FC<{
   const { fps, durationInFrames } = useVideoConfig();
   const features = useLibrosaFeatures(featuresUrl);
 
-  const { bars, bassEnergy } = features
-    ? sampleFromLibrosa(features, frame / fps, frame, fps, durationInFrames)
-    : sampleAudioLevels(null, frame, fps, durationInFrames);
+  if (features) {
+    const { bars, rmsEnergy, beatPulse } = sampleFromLibrosa(
+      features,
+      frame / fps,
+      frame,
+      fps,
+      durationInFrames,
+    );
+    return (
+      <VinylMvPlayerView
+        song={song}
+        audioSrc={audioSrc}
+        bars={bars}
+        rmsEnergy={rmsEnergy}
+        beatPulse={beatPulse}
+      />
+    );
+  }
 
+  const fallback = sampleAudioLevels(null, frame, fps, durationInFrames);
   return (
     <VinylMvPlayerView
       song={song}
       audioSrc={audioSrc}
-      bars={bars}
-      bassEnergy={bassEnergy}
+      bars={fallback.bars}
+      rmsEnergy={fallback.bassEnergy}
+      beatPulse={0}
     />
   );
 };
@@ -353,7 +445,23 @@ const RealtimeAudioDrivenPlayer: React.FC<{
       song={song}
       audioSrc={audioSrc}
       bars={bars}
-      bassEnergy={bassEnergy}
+      rmsEnergy={bassEnergy}
+      beatPulse={0}
+    />
+  );
+};
+
+const FallbackPlayer: React.FC<{ song: SongManifestItem }> = ({ song }) => {
+  const frame = useCurrentFrame();
+  const { fps, durationInFrames } = useVideoConfig();
+  const { bars, bassEnergy } = sampleAudioLevels(null, frame, fps, durationInFrames);
+  return (
+    <VinylMvPlayerView
+      song={song}
+      audioSrc={null}
+      bars={bars}
+      rmsEnergy={bassEnergy}
+      beatPulse={0}
     />
   );
 };
@@ -361,7 +469,6 @@ const RealtimeAudioDrivenPlayer: React.FC<{
 export const VinylMvPlayer: React.FC<VinylMvPlayerProps> = ({ song }) => {
   const audioSrc = song.hasAudio && song.audioFile ? staticFile(song.audioFile) : null;
 
-  // 优先读取 librosa 离线提取的真实音频特征 JSON，零重复 FFT 计算且全曲动态更稳
   if (song.audioFeaturesFile) {
     return (
       <LibrosaDrivenPlayer
@@ -376,21 +483,5 @@ export const VinylMvPlayer: React.FC<VinylMvPlayerProps> = ({ song }) => {
     return <RealtimeAudioDrivenPlayer song={song} audioSrc={audioSrc} />;
   }
 
-  return (
-    <FallbackPlayer song={song} />
-  );
-};
-
-const FallbackPlayer: React.FC<{ song: SongManifestItem }> = ({ song }) => {
-  const frame = useCurrentFrame();
-  const { fps, durationInFrames } = useVideoConfig();
-  const { bars, bassEnergy } = sampleAudioLevels(null, frame, fps, durationInFrames);
-  return (
-    <VinylMvPlayerView
-      song={song}
-      audioSrc={null}
-      bars={bars}
-      bassEnergy={bassEnergy}
-    />
-  );
+  return <FallbackPlayer song={song} />;
 };

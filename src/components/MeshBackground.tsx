@@ -6,19 +6,22 @@ interface MeshBackgroundProps {
   theme: ThemeTokens;
   coverFile: string | null;
   timeInSeconds: number;
-  bassEnergy: number;
+  rmsEnergy: number;
 }
 
 export const MeshBackground: React.FC<MeshBackgroundProps> = ({
   theme,
   coverFile,
   timeInSeconds,
-  bassEnergy,
+  rmsEnergy,
 }) => {
-  // 16~18 秒缓慢呼吸漂移
+  // 16~18 秒缓慢呼吸漂移，并由 RMS 整体响度驱动光晕亮度与微缩放
   const driftX = Math.sin((timeInSeconds / 16) * Math.PI * 2) * 38;
   const driftY = Math.cos((timeInSeconds / 18) * Math.PI * 2) * 32;
-  const energyBoost = 1 + bassEnergy * 0.06;
+  const energyBoost = 1 + rmsEnergy * 0.075;
+  const glowOpacity = (coverSrc => (coverSrc ? 0.60 + rmsEnergy * 0.16 : 0.90 + rmsEnergy * 0.08))(
+    coverFile,
+  );
   const coverSrc = coverFile ? staticFile(coverFile) : null;
 
   return (
@@ -71,7 +74,7 @@ export const MeshBackground: React.FC<MeshBackgroundProps> = ({
             `radial-gradient(ellipse 78% 48% at 16% 12%, ${theme.bgNeutralAir} 0%, transparent 70%)`,
             `radial-gradient(ellipse 75% 44% at 92% 94%, ${theme.bgBottomRight} 0%, transparent 74%)`,
           ].join(', '),
-          opacity: coverSrc ? 0.66 : 0.96,
+          opacity: Number(glowOpacity.toFixed(3)),
         }}
       />
 

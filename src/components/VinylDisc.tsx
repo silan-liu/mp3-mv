@@ -7,6 +7,7 @@ interface VinylDiscProps {
   coverFile: string | null;
   timeInSeconds: number;
   enterProgress: number;
+  beatPulse: number;
 }
 
 const DISC_SIZE = 990;
@@ -19,9 +20,13 @@ export const VinylDisc: React.FC<VinylDiscProps> = ({
   coverFile,
   timeInSeconds,
   enterProgress,
+  beatPulse,
 }) => {
   const rotationDeg = (timeInSeconds / ROTATION_SECONDS_PER_TURN) * 360;
   const slideOffset = (1 - enterProgress) * 90;
+  // Beat 节拍卡点极克制脉冲：每拍瞬间轻微呼吸（最大 +0.8%）+ 外缘微光柔和扩散
+  const pulseScale = 1 + beatPulse * 0.008;
+  const shadowBlur = 46 + beatPulse * 18;
 
   // 预生成致密同心唱片沟槽（渲染确定性 100%，不依赖 Canvas 异步绘制）
   const grooves = useMemo(() => {
@@ -57,8 +62,8 @@ export const VinylDisc: React.FC<VinylDiscProps> = ({
         height: DISC_SIZE,
         zIndex: 5,
         opacity: enterProgress,
-        transform: `translate(${slideOffset.toFixed(2)}px, ${(-slideOffset * 0.6).toFixed(2)}px)`,
-        filter: `drop-shadow(-18px 26px 46px ${theme.vinylShadowRgba})`,
+        transform: `translate(${slideOffset.toFixed(2)}px, ${(-slideOffset * 0.6).toFixed(2)}px) scale(${pulseScale.toFixed(4)})`,
+        filter: `drop-shadow(-18px 26px ${shadowBlur.toFixed(1)}px ${theme.vinylShadowRgba})`,
       }}
     >
       <div

@@ -54,13 +54,24 @@ export interface ThemeConfig extends Partial<ThemeTokens> {
   preset?: 'auto' | ThemePresetName;
 }
 
+export interface AudioFeatureFrame {
+  time: number;
+  bands: number[];
+  rms: number;
+}
+
 export interface AudioFeaturesPayload {
   source: string;
   fps: number;
   durationInSeconds: number;
-  barCount: number;
-  bars: number[][];
-  bass: number[];
+  bpm?: number;
+  bandCount?: number;
+  beats?: number[];
+  frames?: AudioFeatureFrame[];
+  // 兼容旧版列式字段
+  barCount?: number;
+  bars?: number[][];
+  bass?: number[];
 }
 
 export interface SongManifestItem {

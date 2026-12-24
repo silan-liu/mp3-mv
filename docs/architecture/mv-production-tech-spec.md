@@ -132,16 +132,19 @@ flowchart TD
 ]
 ```
 
-#### 3. `songs/<slug>/audio-features.json`（`librosa` 帧级特征）
+#### 3. `songs/<slug>/audio-features.json`（`librosa` 标准三件套帧级特征）
 
 ```json
 {
   "source": "librosa",
   "fps": 30,
   "durationInSeconds": 192.699,
-  "barCount": 6,
-  "bars": [[0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "..."],
-  "bass": [0.0, "..."]
+  "bpm": 124.0,
+  "bandCount": 8,
+  "beats": [0.51, 1.0, 1.48],
+  "frames": [
+    { "time": 0.0, "bands": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "rms": 0.0 }
+  ]
 }
 ```
 
@@ -173,15 +176,12 @@ flowchart TD
 
 ### 4.3 `librosa` 离线音频特征与音浪驱动引擎（`scripts/analyze-audio.py` + `VinylMvPlayer.tsx`）
 
-1. **声学特征提取**（`sr = 22050`, `n_fft = 2048`, `hop_length = 256` ≈ 11.6 ms）：
-   - **Mel 梅尔频谱**：提取 24 通道梅尔频谱（45 Hz -- 8500 Hz）并转对数分贝，聚合成 6 根展示柱，按「山峰视觉轮廓」排布（中间 2 根承接低频鼓点与人声主体，中侧承接贝斯与人声亮部，最外侧承接器乐泛音与高频空气感）。
-   - **鼓点瞬态融合**：用 `librosa.onset.onset_strength` 提取节拍起音包络，以 14%--30% 权重融合至各柱，强化鼓点弹性。
-   - **静音门控**：用 `librosa.feature.rms` 生成响度门控曲线，确保前奏静默与尾奏渐弱时柱体自然归低，不放大底噪。
-2. **全曲自适应归一化与包络平滑**：
-   - 按全曲 10%--98% 分位将每个通道独立归一化到 `[0, 1]`，并施加 `pow(x, 1.15)` 增强强弱拍动态对比。
-   - 施加 **快起慢落滤波**（`attack = 0.86`, `release = 0.74`），使鼓点瞬时弹起、回落柔滑顺眼。
-   - 线性重采样至精确视频帧网格（`0 .. ceil(duration * fps) - 1`），保留 3 位小数压缩为紧凑 JSON（3 分钟歌曲约 240 KB）。
-3. **Remotion 渲染直读**：`VinylMvPlayer.tsx` 通过 `delayRender` + 模块级 `Map` 缓存单次加载 `audio-features.json`，每帧 O(1) 读取 `bars[frame]` 与 `bass[frame]`；未跑 `analyze` 的新歌自动无缝回退到浏览器端实时 `visualizeAudio` dB 采样。
+采用 **「频段 `bands` + 整体响度 `rms` + 节拍 `bpm` / `beats`」** 标准三件套解耦输出（`sr = 22050`, `n_fft = 2048`, `hop_length = 256` ≈ 11.6 ms）：
+
+1. **8 根纯频段（`bands` -> 展示层默认平滑重采样为 6 根精致音浪柱）**：提取 32 通道梅尔频谱（45 Hz -- 10000 Hz）均分聚合为 8 根从低音到高音的纯频段，每段按全曲 10%--98% 分位独立归一化，结合 RMS 静音门控与快起慢落平滑（`attack = 0.85`, `release = 0.74`）；数据层与展示柱数解耦，默认重采样为协调的 6 柱呈现。
+2. **整体响度（`rms` -> 驱动背景光晕与呼吸微缩放）**：由 `librosa.feature.rms` 提取全曲整体声音强度并按 5%--96% 分位归一化后慢速平滑（`attack = 0.38`, `release = 0.86`），自然反映主歌与副歌情绪起伏。
+3. **节拍卡点（`bpm` & `beats` -> 驱动彩胶卡点微脉冲）**：由 `librosa.beat.beat_track` 估算全曲 BPM 与每个节拍的精确时间戳数组；渲染层通过二分查找最近拍点并施加指数衰减脉冲，赋予彩胶外圈克制的呼吸心跳感（最大缩放 `+0.8%` 与柔和投影扩散）。
+4. **Remotion 渲染直读**：`VinylMvPlayer.tsx` 通过 `delayRender` + 模块级 `Map` 缓存单次加载 `audio-features.json`，每帧 O(1) 读取 `frames[frame]` 与 `beats`（同时兼容旧版列式字段与无特征时的实时 FFT 兜底）。
 
 ### 4.4 Remotion 视觉渲染与动效引擎（`src/components/`）
 
