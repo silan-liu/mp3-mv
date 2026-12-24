@@ -1,0 +1,10 @@
+node_modules/
+out/
+.tmp/
+.venv/
+src/generated/
+.DS_Store
+*.log
+
+# 如果不想把大体积 MP3 音频提交到 Git，取消下面这行注释即可
+# songs/**/*.mp3

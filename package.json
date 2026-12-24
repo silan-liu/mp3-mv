@@ -1,0 +1,27 @@
+{
+  "name": "ai-mv",
+  "version": "0.1.0",
+  "private": true,
+  "description": "多首单曲竖屏亮色极简彩胶 MV 生成工程（Remotion + 自动打轴）",
+  "scripts": {
+    "sync": "node scripts/sync-songs.mjs",
+    "dev": "node scripts/sync-songs.mjs && remotion studio src/index.ts",
+    "render": "node scripts/render.mjs",
+    "still": "node scripts/still.mjs",
+    "align": "node scripts/align.mjs",
+    "analyze": "node scripts/analyze-audio.mjs",
+    "typecheck": "node scripts/sync-songs.mjs && tsc --noEmit"
+  },
+  "dependencies": {
+    "@remotion/cli": "^4.0.242",
+    "@remotion/media-utils": "^4.0.242",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "remotion": "^4.0.242"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "typescript": "^5.7.2"
+  }
+}
